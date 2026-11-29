@@ -92,7 +92,7 @@ test('resets saved time-axis bindings and helper bindings with a notice', async 
       localStorage.setItem('tonnetz-roll.settings', JSON.stringify(saved));
     },
     {
-      version: 0,
+      version: 1,
       mouse: {
         bindings: [
           {

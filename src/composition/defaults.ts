@@ -1212,7 +1212,7 @@ export const DEFAULT_TONNETZ_CONTROL_RANGES = Object.freeze({
 
 export function createDefaultAppConfig(): AppConfig {
   return Object.freeze({
-    version: 0,
+    version: 1,
     preferences: Object.freeze({
       headAfterInsert: DEFAULT_HEAD_AFTER_INSERT,
       snapEnabled: DEFAULT_SNAP_ENABLED,

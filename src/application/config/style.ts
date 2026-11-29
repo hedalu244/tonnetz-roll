@@ -1,7 +1,12 @@
 import { err, ok, VELOCITY_MAX, VELOCITY_MIN } from '../../core/model';
 import type { Result } from '../../core/model';
 import { standardPitchClassInfo } from '../../core/pitch';
-import { cloneColor, parseOklchValue } from './color-values';
+import {
+  cloneColor,
+  isValidModulation,
+  modulateColor,
+  parseOklchValue,
+} from './color-values';
 import {
   COLOR_TARGETS,
   everyColorLeaf,
@@ -13,7 +18,6 @@ import { mixOklabPremultiplied } from './color-mix';
 import { fromOklab, toOklab } from './oklab';
 import type {
   AppearanceTarget,
-  ColorModulation,
   GlowStyle,
   GlowStyleInput,
   NoteStyle,
@@ -34,18 +38,6 @@ function validColorIndex(colorIndex: number | null): boolean {
   return (
     colorIndex === null ||
     (Number.isInteger(colorIndex) && colorIndex >= 0 && colorIndex < 12)
-  );
-}
-function validModulation(value: unknown): boolean {
-  if (value === null || typeof value !== 'object') return false;
-  const m = value as ColorModulation;
-  return (
-    Number.isFinite(m.lightnessScale) &&
-    m.lightnessScale >= 0 &&
-    m.lightnessScale <= 2 &&
-    Number.isFinite(m.chromaScale) &&
-    m.chromaScale >= 0 &&
-    m.chromaScale <= 2
   );
 }
 function invalidAppearance(a: ResolvedAppearance): boolean {
@@ -102,14 +94,14 @@ function validTarget(
     prefs.soundIntensity < 0 ||
     prefs.soundIntensity > 1 ||
     typeof prefs.outsideScale.enabled !== 'boolean' ||
-    !validModulation(prefs.outsideScale.modulation)
+    !isValidModulation(prefs.outsideScale.modulation)
   )
     return false;
   if (
     'blackKey' in prefs &&
     (!prefs.blackKey ||
       typeof prefs.blackKey.enabled !== 'boolean' ||
-      !validModulation(prefs.blackKey.modulation))
+      !isValidModulation(prefs.blackKey.modulation))
   )
     return false;
   if (
@@ -162,17 +154,6 @@ function validTarget(
         return false;
   }
   return true;
-}
-function modulate(
-  color: OklchValue,
-  modulation: ColorModulation,
-): OklchValue | null {
-  if (!validModulation(modulation)) return null;
-  const l = Math.max(0, Math.min(1, color.l * modulation.lightnessScale));
-  const c = color.c * modulation.chromaScale;
-  return Number.isFinite(l) && Number.isFinite(c)
-    ? cloneColor({ ...color, l, c })
-    : null;
 }
 function sourceColor(
   colorIndex: number | null,
@@ -306,7 +287,7 @@ function applyOutside(
   prefs: Readonly<{ outsideScale: ScaleColorAdjustment }>,
 ): OklchValue | null {
   return inScale === false && prefs.outsideScale.enabled
-    ? modulate(color, prefs.outsideScale.modulation)
+    ? modulateColor(color, prefs.outsideScale.modulation)
     : color;
 }
 function validateSurfaceInput(input: SurfaceStyleInput): StyleError | null {
@@ -347,7 +328,7 @@ export function resolveSurfaceStyle(
   if (
     !prefs.blackKey ||
     typeof prefs.blackKey.enabled !== 'boolean' ||
-    !validModulation(prefs.blackKey.modulation)
+    !isValidModulation(prefs.blackKey.modulation)
   )
     return err(failure('InvalidStyleInput', '対象別配色設定が不正です。'));
   if (!validLabelColors(appearance))
@@ -377,7 +358,7 @@ export function resolveSurfaceStyle(
   const outside = applyOutside(base, input.inScale, prefs);
   const fill = outside
     ? prefs.blackKey.enabled && surfaceKeyShape(input) === 'black'
-      ? modulate(outside, prefs.blackKey.modulation)
+      ? modulateColor(outside, prefs.blackKey.modulation)
       : outside
     : null;
   if (!fill) return err(failure('InvalidColor', '変調後の基準色が不正です。'));

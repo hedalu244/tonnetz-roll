@@ -10,6 +10,7 @@ import {
 import type { TonnetzDeformation, TonnetzShape } from '../../core/geometry';
 import { isRecord, issue, unknownKeys } from './config-diagnostics';
 import { parseAppearancePreferences } from './appearance-input';
+import { migrateConfigV0ToV1 } from './config-migration';
 import {
   mergeAppearancePatch,
   validateAppearancePatch,
@@ -1008,7 +1009,7 @@ export function resolveConfig(
     });
   }
 
-  if (userInput.version !== 0) {
+  if (userInput.version !== 0 && userInput.version !== 1) {
     return Object.freeze({
       config: defaults,
       diagnostics: Object.freeze([
@@ -1021,39 +1022,41 @@ export function resolveConfig(
     });
   }
 
-  unknownKeys(userInput, ['version', ...CONFIG_SECTIONS], '', diagnostics);
+  const configInput =
+    userInput.version === 0 ? migrateConfigV0ToV1(userInput) : userInput;
+  unknownKeys(configInput, ['version', ...CONFIG_SECTIONS], '', diagnostics);
   const config: AppConfig = Object.freeze({
-    version: 0,
+    version: 1,
     preferences: preferencesFrom(
       defaults.preferences,
-      userInput.preferences,
+      configInput.preferences,
       diagnostics,
     ),
-    keymap: keymapFrom(defaults.keymap, userInput.keymap, diagnostics),
+    keymap: keymapFrom(defaults.keymap, configInput.keymap, diagnostics),
     appearance: parseAppearancePreferences(
       defaults.appearance,
-      userInput.appearance,
+      configInput.appearance,
       diagnostics,
     ),
-    mouse: mouseFrom(defaults.mouse, userInput.mouse, diagnostics),
-    layout: layoutFrom(defaults.layout, userInput.layout, diagnostics),
+    mouse: mouseFrom(defaults.mouse, configInput.mouse, diagnostics),
+    layout: layoutFrom(defaults.layout, configInput.layout, diagnostics),
     tonnetzShape: tonnetzShapeFrom(
       defaults.tonnetzShape,
-      userInput.tonnetzShape,
+      configInput.tonnetzShape,
       diagnostics,
     ),
     tonnetzDisplay: tonnetzDisplayFrom(
       defaults.tonnetzDisplay,
-      userInput.tonnetzDisplay,
-      userInput.tonnetzShape,
+      configInput.tonnetzDisplay,
+      configInput.tonnetzShape,
       diagnostics,
     ),
     tonnetzDeformation: tonnetzDeformationFrom(
       defaults.tonnetzDeformation,
-      userInput.tonnetzDeformation,
+      configInput.tonnetzDeformation,
       diagnostics,
     ),
-    sound: soundFrom(defaults.sound, userInput.sound, diagnostics),
+    sound: soundFrom(defaults.sound, configInput.sound, diagnostics),
   });
   return Object.freeze({ config, diagnostics: Object.freeze(diagnostics) });
 }
@@ -1168,7 +1171,7 @@ export function applyConfigPatch(
         };
   const hasMouseChange = !sameConfigValue(patchedMouse, config.mouse);
   const resolved = resolveConfig(config, {
-    version: 0,
+    version: 1,
     preferences: { ...config.preferences, ...patch.preferences },
     keymap: { ...config.keymap, ...patch.keymap },
     appearance: mergeAppearancePatch(config.appearance, patch.appearance),

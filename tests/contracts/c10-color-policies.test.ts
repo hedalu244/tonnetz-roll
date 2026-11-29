@@ -664,7 +664,7 @@ describe('C10対象別の配色契約', () => {
   test('未知の旧形式配色キーを通常の未知キーとして扱う', () => {
     const input = deepFreeze({
       ...defaults,
-      version: 0,
+      version: 1,
       preferences: { ...defaults.preferences, snapEnabled: false },
       appearance: { noteColorSource: 'pitch-class' },
     });

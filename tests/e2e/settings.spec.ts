@@ -18,7 +18,7 @@ test('restores the editing head preference and grid after reload', async ({
   const storedSettings = await page.evaluate(() =>
     localStorage.getItem('tonnetz-roll.settings'),
   );
-  expect(JSON.parse(storedSettings ?? 'null')).toMatchObject({ version: 0 });
+  expect(JSON.parse(storedSettings ?? 'null')).toMatchObject({ version: 1 });
   await page.reload();
 
   await expect(headControl).toContainText('終点に移動');

@@ -136,10 +136,10 @@ describe('C10 two-stage color mixing', () => {
 });
 
 describe('C10 appearance configuration contract', () => {
-  test('uses v0 two-source defaults and completes missing fields without migration', () => {
+  test('uses v1 two-source defaults and completes missing fields', () => {
     const defaults = createDefaultAppConfig();
     const appearance = defaults.appearance;
-    expect(defaults.version).toBe(0);
+    expect(defaults.version).toBe(1);
     for (const target of [
       appearance.keyboard,
       appearance.tonnetz,
@@ -159,7 +159,7 @@ describe('C10 appearance configuration contract', () => {
     const resolved = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: { notes: { velocity: { base: true } } },
       }),
     );
@@ -264,7 +264,7 @@ describe('C10 appearance configuration contract', () => {
     const loaded = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           notes: { baseIntensity: 0.4, mystery: true },
         },

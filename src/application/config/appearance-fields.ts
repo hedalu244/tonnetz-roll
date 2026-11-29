@@ -1,4 +1,4 @@
-import { cloneColor, parseOklchValue } from './color-values';
+import { cloneColor, isValidModulation, parseOklchValue } from './color-values';
 import { mixOklabPremultiplied } from './color-mix';
 import { isRecord as record, issue, unknownKeys } from './config-diagnostics';
 import { THEME_TOKENS } from './appearance-tokens';
@@ -207,10 +207,11 @@ export function parseOpacity(value: unknown): number | null {
 
 export function parseModulation(value: unknown): ColorModulation | null {
   if (!record(value) || Object.keys(value).length !== 2) return null;
-  const { lightnessScale, chromaScale } = value;
-  if (!isBoundedScale(lightnessScale) || !isBoundedScale(chromaScale))
-    return null;
-  return Object.freeze({ lightnessScale, chromaScale });
+  if (!isValidModulation(value)) return null;
+  return Object.freeze({
+    lightnessScale: value.lightnessScale,
+    chromaScale: value.chromaScale,
+  });
 }
 
 export function parseOpacityLevels(value: unknown): GlowOpacity | null {
@@ -236,19 +237,10 @@ function isUnitInterval(value: unknown): value is number {
   );
 }
 
-function isBoundedScale(value: unknown): value is number {
-  return (
-    typeof value === 'number' &&
-    Number.isFinite(value) &&
-    value >= 0 &&
-    value <= 2
-  );
-}
-
 export type MissingFieldBehavior = 'use-fallback' | 'report';
 
 const MISSING_PROFILE_MESSAGE = '配色プリセットの項目が不足しています。';
-const DEFAULT_MODULATION: ColorModulation = Object.freeze({
+export const DEFAULT_MODULATION: ColorModulation = Object.freeze({
   lightnessScale: 1,
   chromaScale: 1,
 });

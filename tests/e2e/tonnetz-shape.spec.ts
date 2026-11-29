@@ -2006,7 +2006,7 @@ test('resets the previous stored shape format and shows a settings notice', asyn
     localStorage.setItem(
       'tonnetz-roll.settings',
       JSON.stringify({
-        version: 0,
+        version: 1,
         tonnetzShape: {
           preset: 'triangular',
           shear: 0.5,

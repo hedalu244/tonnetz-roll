@@ -539,7 +539,7 @@ describe('C10 key and scale base colors', () => {
     const legacy = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: { keyboard: { customBaseColor: color(30) } },
       }),
     );
@@ -555,7 +555,7 @@ describe('C10 key and scale base colors', () => {
     const malformed = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           keyboard: {
             customBaseColor: {
@@ -595,7 +595,7 @@ describe('C10 key and scale base colors', () => {
     const legacyThemeGroup = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           themeOverrides: {
             partColors: {

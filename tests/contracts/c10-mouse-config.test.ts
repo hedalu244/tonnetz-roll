@@ -44,7 +44,7 @@ describe('C10 mouse configuration', () => {
         current.config.mouse.gestureModifiers,
       ).conflicts,
     ).toEqual([]);
-    const legacy = resolveConfig(defaults, deepFreeze({ version: 0 }));
+    const legacy = resolveConfig(defaults, deepFreeze({ version: 1 }));
     expect(legacy.diagnostics).toEqual([]);
     expect(legacy.config.mouse).toBe(defaults.mouse);
   });
@@ -117,7 +117,7 @@ describe('C10 mouse configuration', () => {
       }));
     const previousSaved = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, mouse: { bindings: previousBindings } }),
+      deepFreeze({ version: 1, mouse: { bindings: previousBindings } }),
     );
     expect(previousSaved.config.mouse.bindings).toHaveLength(48);
     expect(
@@ -208,7 +208,7 @@ describe('C10 mouse configuration', () => {
     const saved = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [
             {
@@ -236,7 +236,7 @@ describe('C10 mouse configuration', () => {
     const invalidUnion = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [
             {
@@ -256,7 +256,7 @@ describe('C10 mouse configuration', () => {
     const partial = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: { bindings: null, editing: { inputPitch: 'end' } },
       }),
     );
@@ -272,7 +272,7 @@ describe('C10 mouse configuration', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           editing: { inputPitch: 'end', inputVelocity: 0 },
           navigation: { scroll: { time: { gain: 0, reverse: true } } },
@@ -298,7 +298,7 @@ describe('C10 mouse configuration', () => {
       const defaults = deepFreeze(createDefaultAppConfig());
       const result = resolveConfig(
         defaults,
-        deepFreeze({ version: 0, mouse: { editing } }),
+        deepFreeze({ version: 1, mouse: { editing } }),
       );
       expect(result.config.mouse.editing.headAfterEdit).toBe('nearest-grid');
       expect(result.config.mouse.editing.inputPitch).toBe('end');
@@ -316,7 +316,7 @@ describe('C10 mouse configuration', () => {
       const defaults = deepFreeze(createDefaultAppConfig());
       const result = resolveConfig(
         defaults,
-        deepFreeze({ version: 0, mouse: { editing: { headAfterEdit } } }),
+        deepFreeze({ version: 1, mouse: { editing: { headAfterEdit } } }),
       );
       expect(result.config.mouse.editing.headAfterEdit).toBe(headAfterEdit);
     },
@@ -344,7 +344,7 @@ describe('C10 mouse configuration', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: { editing: { timelinePointHead: 'point' } },
       }),
     );
@@ -365,7 +365,7 @@ describe('C10 mouse configuration', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const result = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, mouse: { editing: { clickLength } } }),
+      deepFreeze({ version: 1, mouse: { editing: { clickLength } } }),
     );
     expect(result.diagnostics).toEqual([]);
     expect(result.config.mouse.editing.clickLength).toEqual(clickLength);
@@ -451,7 +451,7 @@ describe('C10 mouse configuration', () => {
       const result = resolveConfig(
         defaults,
         deepFreeze({
-          version: 0,
+          version: 1,
           mouse: { editing: { clickLength, inputPitch: 'end' } },
         }),
       );
@@ -470,7 +470,7 @@ describe('C10 mouse configuration', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           editing: {
             clickLength: 'fixed',
@@ -554,7 +554,7 @@ describe('C10 mouse configuration', () => {
   test('normalizes list members while retaining repeated assignments and order', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const saved = deepFreeze({
-      version: 0,
+      version: 1,
       mouse: {
         bindings: [
           {
@@ -687,7 +687,7 @@ describe('C10 mouse configuration', () => {
   test('rejects none and malformed exact values in patches and repairs saved bindings', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const savedWithNone = deepFreeze({
-      version: 0,
+      version: 1,
       mouse: {
         bindings: [
           {
@@ -744,7 +744,7 @@ describe('C10 mouse configuration', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const invalidSavedValues: readonly unknown[] = [
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [
             {
@@ -759,7 +759,7 @@ describe('C10 mouse configuration', () => {
         },
       }),
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [
             {
@@ -773,7 +773,7 @@ describe('C10 mouse configuration', () => {
         },
       }),
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [
             {
@@ -787,7 +787,7 @@ describe('C10 mouse configuration', () => {
         },
       }),
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [
             {
@@ -807,7 +807,7 @@ describe('C10 mouse configuration', () => {
         },
       }),
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [],
           gestureModifiers: [
@@ -820,7 +820,7 @@ describe('C10 mouse configuration', () => {
         },
       }),
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           bindings: [],
           gestureModifiers: [
@@ -971,7 +971,7 @@ describe('C10 mouse configuration', () => {
     const invalidSavedGesture = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         mouse: {
           gestureModifiers: [
             {
@@ -1225,7 +1225,7 @@ describe('C10 mouse configuration', () => {
     for (const bindings of invalidSavedBindings) {
       const saved = resolveConfig(
         defaults,
-        deepFreeze({ version: 0, mouse: { bindings } }),
+        deepFreeze({ version: 1, mouse: { bindings } }),
       );
       expect(saved.config.mouse.bindings).toBe(defaults.mouse.bindings);
       expect(saved.config.mouse.gestureModifiers).toBe(
@@ -1500,7 +1500,7 @@ describe('C10 mouse configuration', () => {
     });
     const invalidSaved = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, mouse: { bindings: [invalidBinding] } }),
+      deepFreeze({ version: 1, mouse: { bindings: [invalidBinding] } }),
     );
     expect(invalidSaved.config.mouse.bindings).toBe(defaults.mouse.bindings);
     expect(invalidSaved.diagnostics).toContainEqual(

@@ -31,7 +31,7 @@ describe('C10 Tonnetz shape settings', () => {
 
     const partial = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzDisplay: { labelFontRatio: 0.8 } }),
+      deepFreeze({ version: 1, tonnetzDisplay: { labelFontRatio: 0.8 } }),
     );
     expect(partial.config.tonnetzDisplay).toEqual({
       ...defaults.tonnetzDisplay,
@@ -41,7 +41,7 @@ describe('C10 Tonnetz shape settings', () => {
 
     const missing = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzDisplay: { nodeSize: 1.2 } }),
+      deepFreeze({ version: 1, tonnetzDisplay: { nodeSize: 1.2 } }),
     );
     expect(missing.config.tonnetzDisplay.labelFontRatio).toBe(13 / 28);
     expect(missing.config.tonnetzDisplay.labelMinFontPx).toBe(9);
@@ -55,7 +55,7 @@ describe('C10 Tonnetz shape settings', () => {
     ] as const) {
       const invalid = resolveConfig(
         defaults,
-        deepFreeze({ version: 0, tonnetzDisplay: { [field]: value } }),
+        deepFreeze({ version: 1, tonnetzDisplay: { [field]: value } }),
       );
       expect(invalid.config.tonnetzDisplay[field]).toBe(
         defaults.tonnetzDisplay[field],
@@ -594,7 +594,7 @@ describe('C10 Tonnetz shape settings', () => {
 
     const loaded = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzShape: repeatedShape }),
+      deepFreeze({ version: 1, tonnetzShape: repeatedShape }),
     );
     expect(loaded.config.tonnetzShape).toEqual(repeatedShape);
     expect(loaded.diagnostics).toEqual([]);
@@ -610,7 +610,7 @@ describe('C10 Tonnetz shape settings', () => {
   test('moves a legacy node size into display preferences and owns frozen DTOs', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       tonnetzShape: { nodeSize: 0.75 },
     });
     const result = resolveConfig(defaults, input);
@@ -625,7 +625,7 @@ describe('C10 Tonnetz shape settings', () => {
     expect(Object.isFrozen(result.config.tonnetzShape.axes[0]?.interval)).toBe(
       true,
     );
-    expect(input).toEqual({ version: 0, tonnetzShape: { nodeSize: 0.75 } });
+    expect(input).toEqual({ version: 1, tonnetzShape: { nodeSize: 0.75 } });
     expect(result.config.tonnetzDeformation).toBe(defaults.tonnetzDeformation);
   });
 
@@ -634,7 +634,7 @@ describe('C10 Tonnetz shape settings', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzShape: { nodeSize: 0.75 },
         tonnetzDisplay: { nodeSize: 1.25 },
       }),
@@ -646,7 +646,7 @@ describe('C10 Tonnetz shape settings', () => {
     const missingNewValue = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzShape: { nodeSize: 0.75 },
         tonnetzDisplay: {},
       }),
@@ -662,7 +662,7 @@ describe('C10 Tonnetz shape settings', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const legacy = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzShape: { nodeSize: 0 } }),
+      deepFreeze({ version: 1, tonnetzShape: { nodeSize: 0 } }),
     );
     expect(legacy.config.tonnetzDisplay).toEqual(defaults.tonnetzDisplay);
     expect(legacy.diagnostics.map(({ path }) => path)).toEqual([
@@ -672,7 +672,7 @@ describe('C10 Tonnetz shape settings', () => {
     const invalidNew = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzShape: { nodeSize: 0.75 },
         tonnetzDisplay: { nodeSize: Infinity },
       }),
@@ -689,7 +689,7 @@ describe('C10 Tonnetz shape settings', () => {
 
     const storedWithoutSetting = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzDisplay: { nodeSize: 1.25 } }),
+      deepFreeze({ version: 1, tonnetzDisplay: { nodeSize: 1.25 } }),
     );
     expect(storedWithoutSetting.config.tonnetzDisplay).toEqual({
       ...defaults.tonnetzDisplay,
@@ -700,7 +700,7 @@ describe('C10 Tonnetz shape settings', () => {
     const storedOff = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzDisplay: { nodeSize: 1.25, pitchClassGlow: false },
       }),
     );
@@ -714,7 +714,7 @@ describe('C10 Tonnetz shape settings', () => {
     const storedInvalid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzDisplay: { nodeSize: 1.25, pitchClassGlow: 'off' },
       }),
     );
@@ -764,7 +764,7 @@ describe('C10 Tonnetz shape settings', () => {
 
     const storedWidthInput = (ringWidthRatio: number) =>
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzDisplay: {
           nodeSize: 1.25,
           pitchClassGlow: false,
@@ -792,7 +792,7 @@ describe('C10 Tonnetz shape settings', () => {
     const storedWithoutWidth = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzDisplay: { nodeSize: 1.25, pitchClassGlow: false },
       }),
     );
@@ -847,7 +847,7 @@ describe('C10 Tonnetz shape settings', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzShape: {
           axes: [
             { interval: { two: 1, three: 0 }, horizontalPosition: 0 },
@@ -873,7 +873,7 @@ describe('C10 Tonnetz shape settings', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzShape: {
           axes: [
             { interval: { two: 5, three: -3 }, horizontalPosition: 4 },
@@ -903,7 +903,7 @@ describe('C10 Tonnetz shape settings', () => {
   test('fills and validates deformation fields independently with diagnostics', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       tonnetzDeformation: { mirrored: true, stretch: 1.5, shear: -0.25 },
     });
     const valid = resolveConfig(defaults, input);
@@ -914,14 +914,14 @@ describe('C10 Tonnetz shape settings', () => {
     });
     expect(Object.isFrozen(valid.config.tonnetzDeformation)).toBe(true);
     expect(input).toEqual({
-      version: 0,
+      version: 1,
       tonnetzDeformation: { mirrored: true, stretch: 1.5, shear: -0.25 },
     });
 
     const invalid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzDeformation: {
           mirrored: 'yes',
           stretch: 0,
@@ -943,7 +943,7 @@ describe('C10 Tonnetz shape settings', () => {
     const partial = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzDeformation: { mirrored: true, stretch: 0, shear: -0.5 },
       }),
     );
@@ -962,7 +962,7 @@ describe('C10 Tonnetz shape settings', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         tonnetzShape: {
           preset: 'triangular',
           shear: 0.25,
@@ -987,7 +987,7 @@ describe('C10 Tonnetz shape settings', () => {
     );
     const result = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, tonnetzShape: { extraEdges } }),
+      deepFreeze({ version: 1, tonnetzShape: { extraEdges } }),
     );
     expect(result.config.tonnetzShape.extraEdges).toEqual(
       defaults.tonnetzShape.extraEdges,

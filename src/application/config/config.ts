@@ -528,7 +528,7 @@ export type MousePreferences = Readonly<{
 }>;
 
 export type AppConfig = Readonly<{
-  version: 0;
+  version: 1;
   preferences: UserPreferences;
   keymap: Keymap;
   appearance: AppearancePreferences;

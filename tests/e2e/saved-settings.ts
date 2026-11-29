@@ -21,7 +21,7 @@ export async function installSavedSettings(
     (settings) => {
       localStorage.setItem('tonnetz-roll.settings', JSON.stringify(settings));
     },
-    { version: 0, ...saved },
+    { version: 1, ...saved },
   );
 }
 

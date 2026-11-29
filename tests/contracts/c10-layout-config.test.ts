@@ -43,7 +43,7 @@ describe('C10 layout configuration', () => {
   });
 
   test('fills absent layout values from defaults and freezes the result', () => {
-    const resolved = resolveConfig(DEFAULTS, deepFreeze({ version: 0 }));
+    const resolved = resolveConfig(DEFAULTS, deepFreeze({ version: 1 }));
     expect(resolved.diagnostics).toEqual([]);
     expect(resolved.config.layout).toEqual(DEFAULTS.layout);
     expect(Object.isFrozen(resolved.config.layout)).toBe(true);
@@ -51,7 +51,7 @@ describe('C10 layout configuration', () => {
     const partial = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         layout: {
           tonnetzWidthPx: 250.5,
           keyboardVisible: false,
@@ -72,7 +72,7 @@ describe('C10 layout configuration', () => {
   test('defaults, repairs, and patches the Tonnetz fifth-chain start independently', () => {
     const missing = resolveConfig(
       DEFAULTS,
-      deepFreeze({ version: 0, layout: { tonnetzWidthPx: 260 } }),
+      deepFreeze({ version: 1, layout: { tonnetzWidthPx: 260 } }),
     );
     expect(missing.config.layout.tonnetzFifthsStart).toBe(-1);
     expect(missing.diagnostics).toEqual([]);
@@ -80,7 +80,7 @@ describe('C10 layout configuration', () => {
     const invalid = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         layout: { tonnetzFifthsStart: 1.5, keyboardVisible: false },
       }),
     );
@@ -117,7 +117,7 @@ describe('C10 layout configuration', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         layout: {
           trackPanelWidthPx: DEFAULTS.layout.trackPanelWidthPx,
           tonnetzWidthPx: DEFAULTS.layout.tonnetzWidthPx,
@@ -136,7 +136,7 @@ describe('C10 layout configuration', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         layout: {
           trackPanelWidthPx: DEFAULTS.layout.trackPanelWidthPx,
           tonnetzWidthPx: DEFAULTS.layout.tonnetzWidthPx,
@@ -164,7 +164,7 @@ describe('C10 layout configuration', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         layout: {
           tempoLaneVisible: 'no',
           meterLaneVisible: false,
@@ -188,7 +188,7 @@ describe('C10 layout configuration', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: { velocityLaneVisible: false },
         layout: {
           trackPanelWidthPx: DEFAULTS.layout.trackPanelWidthPx,
@@ -213,7 +213,7 @@ describe('C10 layout configuration', () => {
     (layout) => {
       const resolved = resolveConfig(
         DEFAULTS,
-        deepFreeze({ version: 0, layout }),
+        deepFreeze({ version: 1, layout }),
       );
       expect(resolved.config.layout).toEqual(DEFAULTS.layout);
       expect(resolved.diagnostics).toEqual([
@@ -230,7 +230,7 @@ describe('C10 layout configuration', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         layout: {
           trackPanelWidthPx: Number.NaN,
           tonnetzWidthPx: Number.POSITIVE_INFINITY,
@@ -280,7 +280,7 @@ describe('C10 layout configuration', () => {
   ] as const)('replaces a stored %s with its default', (_name, layout, key) => {
     const resolved = resolveConfig(
       DEFAULTS,
-      deepFreeze({ version: 0, layout }),
+      deepFreeze({ version: 1, layout }),
     );
     expect(resolved.config.layout).toEqual(DEFAULTS.layout);
     expect(resolved.diagnostics).toEqual([
@@ -292,11 +292,11 @@ describe('C10 layout configuration', () => {
     ]);
   });
 
-  test('preserves version 0 sibling settings when layout is loaded', () => {
+  test('preserves sibling settings when layout is loaded', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: { snapEnabled: false },
         layout: { keyboardWidthPx: 72 },
       }),
@@ -372,7 +372,7 @@ describe('C10 layout configuration', () => {
     const resolved = resolveConfig(
       DEFAULTS,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: { velocityLaneVisible: false, velocityLaneMinimized: 1 },
       }),
     );

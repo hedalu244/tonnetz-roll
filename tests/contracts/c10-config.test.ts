@@ -62,7 +62,7 @@ describe('C10 config resolution', () => {
     expect(resolveConfig(defaults, 'settings').diagnostics[0]).toMatchObject({
       code: 'InvalidConfig',
     });
-    for (const version of [undefined, 1, 2, 3, 4, 5, 6, 7]) {
+    for (const version of [undefined, 2, 3, 4, 5, 6, 7]) {
       const input = deepFreeze({
         ...(version === undefined ? {} : { version }),
       });
@@ -75,21 +75,21 @@ describe('C10 config resolution', () => {
     }
   });
 
-  test('resolves a complete v0 configuration without changes', () => {
+  test('resolves a complete current configuration without changes', () => {
     const input = deepFreeze(structuredClone(defaults));
     const result = resolveConfig(defaults, input);
     expect(result.config).toEqual(defaults);
     expect(result.diagnostics).toEqual([]);
   });
 
-  test('fills missing current fields while preserving other v0 settings', () => {
+  test('fills missing current fields while preserving other settings', () => {
     const partialNotes: Record<string, unknown> = {
       ...defaults.appearance.notes,
     };
     delete partialNotes['selectionMixRatio'];
     const input = deepFreeze({
       ...defaults,
-      version: 0,
+      version: 1,
       preferences: { ...defaults.preferences, snapEnabled: false },
       appearance: {
         ...defaults.appearance,
@@ -139,7 +139,7 @@ describe('C10 config resolution', () => {
 
   test('falls back from non-finite startup values without changing the input', () => {
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       preferences: { snapEnabled: false },
       appearance: {
         keyboard: { baseIntensity: Number.NaN },
@@ -218,7 +218,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           keyboard: {
             baseIntensity: 0.4,
@@ -243,10 +243,10 @@ describe('C10 config resolution', () => {
     );
   });
 
-  test('resolves v0 palette, theme overrides, preferences, and keymap', () => {
+  test('resolves v1 palette, theme overrides, preferences, and keymap', () => {
     const colors = palette();
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       preferences: { snapEnabled: false },
       keymap: {
         undo: [{ key: 'q', ctrl: true, shift: false, alt: false, meta: false }],
@@ -272,7 +272,7 @@ describe('C10 config resolution', () => {
     });
     const before = structuredClone(input);
     const result = resolveConfig(defaults, input);
-    expect(result.config.version).toBe(0);
+    expect(result.config.version).toBe(1);
     expect(result.config.preferences.snapEnabled).toBe(false);
     expect(result.config.keymap.undo).toEqual(input.keymap.undo);
     expect(result.config.appearance.pitchClassColors).toEqual(colors);
@@ -285,11 +285,11 @@ describe('C10 config resolution', () => {
     expect(input).toEqual(before);
   });
 
-  test('restores and saves independent black-key adjustments in v0 settings', () => {
+  test('restores and saves independent black-key adjustments in v1 settings', () => {
     const older = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: { snapEnabled: false },
         keymap: defaults.keymap,
         appearance: {
@@ -510,7 +510,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         extra: true,
         preferences: { extra: true },
         keymap: { 'unknown-command': [] },
@@ -530,7 +530,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: {
           headAfterInsert: 'drag-end',
           snapEnabled: 'yes',
@@ -553,7 +553,7 @@ describe('C10 config resolution', () => {
     const partial = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: { grid: { kind: 'swing', swing: 0.5 } },
       }),
     );
@@ -570,7 +570,7 @@ describe('C10 config resolution', () => {
 
     const invalid = resolveConfig(
       defaults,
-      deepFreeze({ version: 0, preferences: { grid: { noteQuarters: 0 } } }),
+      deepFreeze({ version: 1, preferences: { grid: { noteQuarters: 0 } } }),
     );
     expect(invalid.config.preferences.grid).toEqual(defaults.preferences.grid);
     expect(invalid.diagnostics).toMatchObject([
@@ -580,7 +580,7 @@ describe('C10 config resolution', () => {
     const invalidKind = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: {
           grid: { noteQuarters: 0.5, kind: 'dotted', swing: 0.75 },
         },
@@ -623,7 +623,7 @@ describe('C10 config resolution', () => {
 
     for (const pitchClassColors of invalidPalettes) {
       const input = deepFreeze({
-        version: 0,
+        version: 1,
         appearance: { pitchClassColors },
       });
       const result = resolveConfig(defaults, input);
@@ -640,7 +640,7 @@ describe('C10 config resolution', () => {
     }
 
     const hueInput = deepFreeze({
-      version: 0,
+      version: 1,
       appearance: {
         pitchClassColors: palette().map((color, index) =>
           index === 0
@@ -661,7 +661,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           themeOverrides: {
             colors: {
@@ -690,7 +690,7 @@ describe('C10 config resolution', () => {
     const valid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           themeOverrides: { trackPalette: palette(8) },
         },
@@ -705,7 +705,7 @@ describe('C10 config resolution', () => {
     const invalid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           themeOverrides: { trackPalette: palette(7) },
         },
@@ -722,7 +722,7 @@ describe('C10 config resolution', () => {
 
   test('validates source enums, boolean flags, and modulation boundaries', () => {
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       appearance: {
         notes: {
           soundSource: 'invalid',
@@ -746,7 +746,7 @@ describe('C10 config resolution', () => {
     const valid = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           keyboard: {
             outsideScale: {
@@ -772,7 +772,7 @@ describe('C10 config resolution', () => {
     const partialVelocity = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: { notes: { velocity: { base: true } } },
       }),
     );
@@ -785,7 +785,7 @@ describe('C10 config resolution', () => {
     const outsideScaleBoundary = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         appearance: {
           keyboard: {
             outsideScale: {
@@ -821,7 +821,7 @@ describe('C10 config resolution', () => {
     const loaded = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         preferences: {
           metronomeEnabled: true,
           loop: { start: 0, end: 960 },
@@ -840,7 +840,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         keymap: { undo: [{ key: 'z', ctrl: true, shift: 'yes' }] },
       }),
     );
@@ -854,7 +854,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         keymap: {
           'save-project': [
             { key: 'q', ctrl: true, shift: false, alt: false, meta: false },
@@ -876,7 +876,7 @@ describe('C10 config resolution', () => {
     const result = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         keymap: {
           'save-project': [
             {
@@ -903,7 +903,7 @@ describe('C10 config resolution', () => {
 
   test('does not mutate deeply frozen input', () => {
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       appearance: { pitchClassColors: palette() },
       preferences: { grid: { noteQuarters: 0.5 } },
       keymap: {
@@ -1041,7 +1041,7 @@ describe('C10 config patches', () => {
     const loaded = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         keymap: {
           undo: [
             { key: 'Z', ctrl: true, shift: false, alt: false, meta: false },
@@ -1257,7 +1257,7 @@ describe('C10 config patches', () => {
     const loaded = resolveConfig(
       defaults,
       deepFreeze({
-        version: 0,
+        version: 1,
         keymap: { undo: [] },
       }),
     );

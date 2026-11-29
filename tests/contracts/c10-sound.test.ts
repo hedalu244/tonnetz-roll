@@ -28,7 +28,7 @@ describe('C10 sound settings', () => {
   test('reads saved sound values and owns the resolved DTO', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       sound: {
         output: 'midi-device' as const,
         soundFontName: null,
@@ -42,7 +42,7 @@ describe('C10 sound settings', () => {
     expect(result.config.sound).toEqual(input.sound);
     expect(Object.isFrozen(result.config.sound)).toBe(true);
     expect(input).toEqual({
-      version: 0,
+      version: 1,
       sound: {
         output: 'midi-device',
         soundFontName: null,
@@ -56,7 +56,7 @@ describe('C10 sound settings', () => {
   test('retains a selected SoundFont name and accepts the SoundFont output', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       sound: { output: 'soundfont', soundFontName: 'orchestra.sf2' },
     });
     const result = resolveConfig(defaults, input);
@@ -73,7 +73,7 @@ describe('C10 sound settings', () => {
       value: { sound: { output: 'soundfont', soundFontName: 'orchestra.sf2' } },
     });
     expect(input).toEqual({
-      version: 0,
+      version: 1,
       sound: { output: 'soundfont', soundFontName: 'orchestra.sf2' },
     });
   });
@@ -81,7 +81,7 @@ describe('C10 sound settings', () => {
   test('fills new fields from defaults when reading an older sound value', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       sound: { recordingLatencyMs: 125 },
     });
     const result = resolveConfig(defaults, input);
@@ -90,7 +90,7 @@ describe('C10 sound settings', () => {
       ...DEFAULT_SOUND_PREFERENCES,
       recordingLatencyMs: 125,
     });
-    expect(input).toEqual({ version: 0, sound: { recordingLatencyMs: 125 } });
+    expect(input).toEqual({ version: 1, sound: { recordingLatencyMs: 125 } });
   });
 
   test.each([-1, LATENCY_COMPENSATION_MS_MAX + 1, 10.5, '10'])(
@@ -98,7 +98,7 @@ describe('C10 sound settings', () => {
     (recordingLatencyMs) => {
       const defaults = deepFreeze(createDefaultAppConfig());
       const input = deepFreeze({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, recordingLatencyMs },
       });
       const result = resolveConfig(defaults, input);
@@ -110,7 +110,7 @@ describe('C10 sound settings', () => {
         },
       ]);
       expect(input).toEqual({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, recordingLatencyMs },
       });
     },
@@ -121,7 +121,7 @@ describe('C10 sound settings', () => {
     (output) => {
       const defaults = deepFreeze(createDefaultAppConfig());
       const input = deepFreeze({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, output },
       });
       const result = resolveConfig(defaults, input);
@@ -130,7 +130,7 @@ describe('C10 sound settings', () => {
         { path: 'sound.output', code: 'InvalidValue' },
       ]);
       expect(input).toEqual({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, output },
       });
     },
@@ -141,7 +141,7 @@ describe('C10 sound settings', () => {
     (outputLatencyMs) => {
       const defaults = deepFreeze(createDefaultAppConfig());
       const input = deepFreeze({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, outputLatencyMs },
       });
       const result = resolveConfig(defaults, input);
@@ -150,7 +150,7 @@ describe('C10 sound settings', () => {
         { path: 'sound.outputLatencyMs', code: 'InvalidValue' },
       ]);
       expect(input).toEqual({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, outputLatencyMs },
       });
     },
@@ -161,7 +161,7 @@ describe('C10 sound settings', () => {
     (outputDeviceName) => {
       const defaults = deepFreeze(createDefaultAppConfig());
       const input = deepFreeze({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, outputDeviceName },
       });
       const result = resolveConfig(defaults, input);
@@ -170,7 +170,7 @@ describe('C10 sound settings', () => {
         { path: 'sound.outputDeviceName', code: 'InvalidValue' },
       ]);
       expect(input).toEqual({
-        version: 0,
+        version: 1,
         sound: { ...DEFAULT_SOUND_PREFERENCES, outputDeviceName },
       });
     },
@@ -179,7 +179,7 @@ describe('C10 sound settings', () => {
   test('ignores unknown saved sound fields and reports them', () => {
     const defaults = deepFreeze(createDefaultAppConfig());
     const input = deepFreeze({
-      version: 0,
+      version: 1,
       sound: { ...DEFAULT_SOUND_PREFERENCES, futureField: true },
     });
     const result = resolveConfig(defaults, input);
@@ -188,7 +188,7 @@ describe('C10 sound settings', () => {
       { path: 'sound.futureField', code: 'UnknownKey' },
     ]);
     expect(input).toEqual({
-      version: 0,
+      version: 1,
       sound: { ...DEFAULT_SOUND_PREFERENCES, futureField: true },
     });
   });

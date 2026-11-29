@@ -201,7 +201,7 @@ describe('C10 mouse binding inspection', () => {
     ]) {
       const saved = resolveConfig(
         defaults,
-        deepFreeze({ version: 0, mouse: { bindings: [binding] } }),
+        deepFreeze({ version: 1, mouse: { bindings: [binding] } }),
       );
       expect(saved.config.mouse.bindings).toBe(defaults.mouse.bindings);
       expect(saved.diagnostics).toContainEqual(
