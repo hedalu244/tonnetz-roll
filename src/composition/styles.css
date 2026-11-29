@@ -1942,11 +1942,6 @@ dialog h2 {
   white-space: nowrap;
 }
 
-.appearance-outside-scale-checkbox {
-  white-space: normal;
-  word-break: keep-all;
-}
-
 .appearance-mix-strength .slider-number-field {
   min-width: 0;
 }
@@ -1958,76 +1953,18 @@ dialog h2 {
   accent-color: var(--color-selection-outline);
 }
 
-.appearance-base-color-grid {
-  display: grid;
+.appearance-base-color-list {
+  display: flex;
   width: max-content;
   max-width: 100%;
   min-width: 0;
-  grid-template-columns: repeat(3, max-content);
-  align-items: center;
-  justify-items: center;
-  gap: var(--appearance-space-row) var(--appearance-space-group);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--appearance-space-row);
 }
 
-.appearance-base-color-grid[data-columns='2'] {
-  grid-template-columns: repeat(2, max-content);
-}
-
-.appearance-base-color-heading {
-  min-width: 0;
-  color: var(--color-muted-text);
-  font-size: var(--type-control-label);
-  text-align: center;
-  white-space: nowrap;
-}
-
-.appearance-base-color-row-label {
-  justify-self: start;
-  color: var(--color-muted-text);
-  font-size: var(--type-control-label);
-  white-space: nowrap;
-  word-break: keep-all;
-}
-
-.appearance-center-control {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-  gap: var(--appearance-space-item);
-  font-size: var(--type-control-label);
-  white-space: normal;
-  word-break: keep-all;
-  text-align: center;
-}
-
-.appearance-center-control input {
-  width: 16px;
-  min-height: 16px;
-  margin: 0;
-  accent-color: var(--color-selection-outline);
-}
-
-.appearance-base-color-grid .appearance-color-editor {
-  justify-self: center;
-}
-
-.appearance-outside-scale-checkbox > span {
-  display: block;
-}
-
-@media (max-width: 360px) {
-  .appearance-outside-scale-checkbox > span {
-    max-width: 5em;
-  }
-}
-
-.appearance-note-color-row {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--appearance-space-group);
-  flex-wrap: wrap;
+.appearance-base-color-list .appearance-color-name {
+  text-align: left;
 }
 
 .appearance-adjustments > summary {

@@ -17,10 +17,10 @@ export type { ColorFieldProps, ColorPickerRanges } from './ColorField.types';
 
 export function ColorField({
   label,
+  displayLabel = label,
   color,
   alpha,
   compact = false,
-  disabled = false,
   pickerPlacement = 'below',
   onChange,
   onCommit,
@@ -135,12 +135,11 @@ export function ColorField({
     <div
       className={`appearance-color-editor${compact ? ' appearance-color-editor--compact' : ''}`}
     >
-      <span className="appearance-color-name">{label}</span>
+      <span className="appearance-color-name">{displayLabel}</span>
       <button
         ref={swatch}
         type="button"
         className="appearance-color-swatch"
-        disabled={disabled}
         style={previewStyle}
         aria-label={`${label} の色を選ぶ`}
         aria-haspopup="dialog"

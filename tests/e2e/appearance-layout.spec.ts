@@ -190,17 +190,15 @@ test('base color source and tuple swatches fit narrow layouts', async ({
       });
       const geometry = await card.evaluate((element) => {
         const select = element.querySelector('.appearance-select-field select');
-        const grid = element.querySelector(
-          '.appearance-base-color-grid, .appearance-note-color-row',
-        );
+        const list = element.querySelector('.appearance-base-color-list');
         const parentDialog = element.closest('dialog');
-        if (!select || !grid || !parentDialog)
+        if (!select || !list || !parentDialog)
           throw new Error('色源または色見本がありません。');
         const selectBounds = select.getBoundingClientRect();
-        const gridBounds = grid.getBoundingClientRect();
+        const listBounds = list.getBoundingClientRect();
         return {
-          gridLeft: gridBounds.left,
-          gridTop: gridBounds.top,
+          gridLeft: listBounds.left,
+          gridTop: listBounds.top,
           selectBottom: selectBounds.bottom,
           dialogWidth: parentDialog.scrollWidth,
           dialogClientWidth: parentDialog.clientWidth,
@@ -217,7 +215,7 @@ test('base color source and tuple swatches fit narrow layouts', async ({
   }
 });
 
-test('base-color swatch grids align and remain visible in narrow layouts', async ({
+test('base-color swatches and visibility checkboxes form a vertical list', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 720 });
@@ -245,58 +243,119 @@ test('base-color swatch grids align and remain visible in narrow layouts', async
       await expect(intensity).toHaveAttribute('max', '1');
       await expect(intensity).toBeVisible();
     }
+  }
 
-    if (targetName !== '鍵盤' && targetName !== 'トネッツ') continue;
-    const grid = card.locator('.appearance-base-color-grid[data-columns="3"]');
-    const swatchCenters = await grid
-      .locator('.appearance-color-editor')
-      .evaluateAll((items) =>
-        items.map((item) => {
-          const rect = item.getBoundingClientRect();
-          return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
-        }),
-      );
-    expect(swatchCenters).toHaveLength(4);
-    expect(Math.abs(swatchCenters[0]!.x - swatchCenters[2]!.x)).toBeLessThan(1);
-    expect(Math.abs(swatchCenters[1]!.x - swatchCenters[3]!.x)).toBeLessThan(1);
-    expect(Math.abs(swatchCenters[0]!.y - swatchCenters[1]!.y)).toBeLessThan(1);
-    expect(Math.abs(swatchCenters[2]!.y - swatchCenters[3]!.y)).toBeLessThan(1);
-    const outsideCheckbox = card.getByLabel(`${targetName}のスケール外を表示`);
-    const outsideSwatch = card.getByLabel(
-      `${targetName}の白鍵・スケール外のテーマ固有色 の色を選ぶ`,
-    );
-    const checkboxBounds = await outsideCheckbox.boundingBox();
-    const checkboxCellBounds = await outsideCheckbox
-      .locator('..')
-      .boundingBox();
-    const swatchBounds = await outsideSwatch.boundingBox();
-    expect(checkboxBounds).not.toBeNull();
-    expect(checkboxCellBounds).not.toBeNull();
-    expect(swatchBounds).not.toBeNull();
-    expect(
-      Math.abs(
-        checkboxCellBounds!.x +
-          checkboxCellBounds!.width / 2 -
-          (swatchBounds!.x + swatchBounds!.width / 2),
+  const keyboard = dialog.getByRole('group', { name: '鍵盤', exact: true });
+  const blackToggle = keyboard.getByLabel('鍵盤の黒鍵を表示');
+  const outsideToggle = keyboard.getByLabel('鍵盤のスケール外を表示');
+  await blackToggle.check();
+  await outsideToggle.check();
+  const keyboardSwatch = (position: string) =>
+    keyboard.getByRole('button', {
+      name: `鍵盤の${position}のテーマ固有色 の色を選ぶ`,
+    });
+  const keyboardRows = [
+    keyboardSwatch('白鍵・スケール内').locator('..'),
+    keyboard.getByLabel('鍵盤の黒鍵を表示').locator('..'),
+    keyboardSwatch('黒鍵・スケール内').locator('..'),
+    keyboard.getByLabel('鍵盤のスケール外を表示').locator('..'),
+    keyboardSwatch('白鍵・スケール外').locator('..'),
+    keyboardSwatch('黒鍵・スケール外').locator('..'),
+  ];
+  const keyboardSwatches = [
+    ['白鍵・スケール内', keyboardSwatch('白鍵・スケール内')],
+    ['黒鍵・スケール内', keyboardSwatch('黒鍵・スケール内')],
+    ['白鍵・スケール外', keyboardSwatch('白鍵・スケール外')],
+    ['黒鍵・スケール外', keyboardSwatch('黒鍵・スケール外')],
+  ] as const;
+  const storedColors = new Map<string, string>();
+  for (const [position, field] of keyboardSwatches) {
+    storedColors.set(
+      position,
+      await field.evaluate(
+        (button) => getComputedStyle(button).backgroundColor,
       ),
-    ).toBeLessThanOrEqual(1);
-    const gridTopInCard = () =>
-      grid.evaluate((element) => {
-        const card = element.closest('fieldset');
-        if (!(card instanceof HTMLElement))
-          throw new Error('配色カード内の見本位置を取得できません。');
-        return (
-          element.getBoundingClientRect().top - card.getBoundingClientRect().top
+    );
+    await expect(keyboard.getByText(position, { exact: true })).toBeVisible();
+  }
+  const background = dialog.getByRole('group', { name: '背景', exact: true });
+  await background.getByLabel('背景のスケール外を表示').check();
+  const backgroundRows = [
+    background
+      .getByRole('button', {
+        name: '背景のスケール内のテーマ固有色 の色を選ぶ',
+      })
+      .locator('..'),
+    background.getByLabel('背景のスケール外を表示').locator('..'),
+    background
+      .getByRole('button', {
+        name: '背景のスケール外のテーマ固有色 の色を選ぶ',
+      })
+      .locator('..'),
+  ];
+  const notes = dialog.getByRole('group', { name: 'ノート', exact: true });
+  const noteRows = [
+    notes
+      .getByRole('button', { name: 'ノートのテーマ固有色 の色を選ぶ' })
+      .locator('..'),
+    notes.getByLabel('ノートのスケール外を表示').locator('..'),
+  ];
+  const commonGlow = dialog.getByRole('group', {
+    name: '共通発光',
+    exact: true,
+  });
+  const commonGlowRows = [
+    commonGlow
+      .getByRole('button', { name: '共通発光のテーマ固有色 の色を選ぶ' })
+      .locator('..'),
+    commonGlow.getByLabel('共通発光のスケール外を表示').locator('..'),
+  ];
+
+  for (const width of [320, 1600]) {
+    await page.setViewportSize({ width, height: 720 });
+    for (const [target, rows] of [
+      [keyboard, keyboardRows],
+      [background, backgroundRows],
+      [notes, noteRows],
+      [commonGlow, commonGlowRows],
+    ] as const) {
+      const cardBounds = await target.boundingBox();
+      expect(cardBounds).not.toBeNull();
+      const bounds = await Promise.all(rows.map((item) => item.boundingBox()));
+      expect(bounds.every((item) => item !== null)).toBe(true);
+      for (let index = 0; index < bounds.length; index += 1) {
+        const current = bounds[index]!;
+        expect(current.x).toBeGreaterThanOrEqual(cardBounds!.x);
+        expect(current.x + current.width).toBeLessThanOrEqual(
+          cardBounds!.x + cardBounds!.width,
         );
-      });
-    const before = await gridTopInCard();
-    await card.getByText(`${targetName}の詳細設定`, { exact: true }).click();
-    const after = await gridTopInCard();
-    expect(Math.abs(before - after)).toBeLessThanOrEqual(1);
-    const dimensions = await dialog.evaluate((element) => ({
-      width: element.clientWidth,
-      scrollWidth: element.scrollWidth,
-    }));
-    expect(dimensions.scrollWidth).toBeLessThanOrEqual(dimensions.width);
+        if (index > 0) expect(current.y).toBeGreaterThan(bounds[index - 1]!.y);
+      }
+    }
+  }
+
+  await blackToggle.uncheck();
+  await expect(keyboardSwatch('黒鍵・スケール内')).toHaveCount(0);
+  await expect(keyboardSwatch('黒鍵・スケール外')).toHaveCount(0);
+  await blackToggle.check();
+  for (const [position, field] of [keyboardSwatches[1], keyboardSwatches[3]]) {
+    await expect(field).toBeVisible();
+    expect(
+      await field.evaluate(
+        (button) => getComputedStyle(button).backgroundColor,
+      ),
+    ).toBe(storedColors.get(position));
+  }
+  await outsideToggle.uncheck();
+  await expect(keyboardSwatch('白鍵・スケール外')).toHaveCount(0);
+  await expect(keyboardSwatch('黒鍵・スケール外')).toHaveCount(0);
+  await outsideToggle.check();
+  for (const [position, field] of keyboardSwatches.slice(2)) {
+    await expect(field).toBeVisible();
+    expect(
+      await field.evaluate(
+        (button) => getComputedStyle(button).backgroundColor,
+      ),
+    ).toBe(storedColors.get(position));
   }
 });

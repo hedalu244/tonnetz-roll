@@ -74,7 +74,6 @@ export function AppearanceTargetCard({
 
   function swatch<Target extends AppearanceTarget>(
     position: Extract<PartColorPosition, { target: Target }>,
-    disabled = false,
   ) {
     const positionLabel = partColorPositionLabel(position);
     const swatchLabel = positionLabel
@@ -84,10 +83,11 @@ export function AppearanceTargetCard({
       <ColorField
         key={`${position.target}-${positionLabel}`}
         label={swatchLabel}
-        compact
+        {...(positionLabel
+          ? { displayLabel: positionLabel }
+          : { compact: true })}
         color={partColorAt(appearance.baseColors, position)}
         alpha
-        disabled={disabled}
         ranges={appearanceUiRanges}
         onPickerStateChange={onPickerStateChange}
         onChange={(color) => updateBaseColor(position, color)}
@@ -95,9 +95,9 @@ export function AppearanceTargetCard({
     );
   }
 
-  function outsideScaleCheckbox(className: string) {
+  function outsideScaleCheckbox() {
     return (
-      <label className={`${className} appearance-outside-scale-checkbox`}>
+      <label className="appearance-inline-checkbox">
         <input
           type="checkbox"
           aria-label={`${label}のスケール外を表示`}
@@ -108,11 +108,7 @@ export function AppearanceTargetCard({
             })
           }
         />
-        <span>
-          スケール外
-          <wbr />
-          を表示
-        </span>
+        <span>スケール外を表示</span>
       </label>
     );
   }
@@ -142,23 +138,12 @@ export function AppearanceTargetCard({
         </label>
         {(id === 'keyboard' || id === 'tonnetz') && (
           <div
-            className="appearance-base-color-grid"
-            data-columns="3"
+            className="appearance-base-color-list"
             role="group"
             aria-label={`${label}の基調色見本`}
           >
-            <div className="appearance-base-color-heading" />
-            <div className="appearance-base-color-heading">スケール内</div>
-            {outsideScaleCheckbox(
-              'appearance-base-color-heading appearance-center-control',
-            )}
-            <div className="appearance-base-color-row-label">白鍵</div>
-            {swatch({ target: id, keyShape: 'white', scale: 'inScale' }, false)}
-            {swatch(
-              { target: id, keyShape: 'white', scale: 'outsideScale' },
-              !outsideEnabled,
-            )}
-            <label className="appearance-base-color-row-label appearance-center-control">
+            {swatch({ target: id, keyShape: 'white', scale: 'inScale' })}
+            <label className="appearance-inline-checkbox">
               <input
                 type="checkbox"
                 aria-label={`${label}の黒鍵を表示`}
@@ -171,38 +156,36 @@ export function AppearanceTargetCard({
               />
               黒鍵を表示
             </label>
-            {swatch(
-              { target: id, keyShape: 'black', scale: 'inScale' },
-              !blackKeyEnabled,
-            )}
-            {swatch(
-              { target: id, keyShape: 'black', scale: 'outsideScale' },
-              !blackKeyEnabled || !outsideEnabled,
-            )}
+            {blackKeyEnabled &&
+              swatch({ target: id, keyShape: 'black', scale: 'inScale' })}
+            {outsideScaleCheckbox()}
+            {outsideEnabled &&
+              swatch({ target: id, keyShape: 'white', scale: 'outsideScale' })}
+            {blackKeyEnabled &&
+              outsideEnabled &&
+              swatch({ target: id, keyShape: 'black', scale: 'outsideScale' })}
           </div>
         )}
         {id === 'background' && (
           <div
-            className="appearance-base-color-grid"
-            data-columns="2"
+            className="appearance-base-color-list"
             role="group"
             aria-label={`${label}の基調色見本`}
           >
-            <div className="appearance-base-color-heading">スケール内</div>
-            {outsideScaleCheckbox(
-              'appearance-base-color-heading appearance-center-control',
-            )}
             {swatch({ target: 'background', scale: 'inScale' })}
-            {swatch(
-              { target: 'background', scale: 'outsideScale' },
-              !outsideEnabled,
-            )}
+            {outsideScaleCheckbox()}
+            {outsideEnabled &&
+              swatch({ target: 'background', scale: 'outsideScale' })}
           </div>
         )}
         {(id === 'notes' || id === 'glow') && (
-          <div className="appearance-note-color-row">
+          <div
+            className="appearance-base-color-list"
+            role="group"
+            aria-label={`${label}の基調色見本`}
+          >
             {swatch({ target: id })}
-            {outsideScaleCheckbox('appearance-inline-checkbox')}
+            {outsideScaleCheckbox()}
           </div>
         )}
         <div className="appearance-mix-strength">

@@ -342,10 +342,10 @@ test('black-key display is independent per surface and persists across reloads',
   await keyboardToggle.uncheck();
   await expect(
     keyboard.getByLabel('鍵盤の黒鍵・スケール内のテーマ固有色 の色を選ぶ'),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await expect(
     keyboard.getByLabel('鍵盤の黒鍵・スケール外のテーマ固有色 の色を選ぶ'),
-  ).toBeDisabled();
+  ).toHaveCount(0);
   await expect(
     tonnetz.getByLabel('トネッツの黒鍵・スケール内のテーマ固有色 の色を選ぶ'),
   ).toBeEnabled();
