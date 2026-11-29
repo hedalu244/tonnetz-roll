@@ -51,7 +51,6 @@ export function AppearanceTargetCard({
       ? ['none', 'pitch-class', 'track']
       : ['none', 'pitch-class'];
   const sourceLabel = `${label}の音の色`;
-  const kind = prefs.baseSource === 'theme' ? 'テーマ固有色' : 'カスタム基調色';
   const outsideEnabled = prefs.outsideScale.enabled;
   const blackKeyEnabled = blackKeyPrefs ? blackKeyPrefs.enabled : false;
 
@@ -60,10 +59,6 @@ export function AppearanceTargetCard({
     color: OklchValue,
   ) {
     const colorPatch = partColorPatch(position, color);
-    if (prefs.baseSource === 'theme') {
-      onPatch({ themeOverrides: { partColors: colorPatch } });
-      return;
-    }
     onPatch(
       appearancePatchForCustomBaseColor(
         position.target,
@@ -77,8 +72,8 @@ export function AppearanceTargetCard({
   ) {
     const positionLabel = partColorPositionLabel(position);
     const swatchLabel = positionLabel
-      ? `${label}の${positionLabel}の${kind}`
-      : `${label}の${kind}`;
+      ? `${label}の${positionLabel}のカスタム基調色`
+      : `${label}のカスタム基調色`;
     return (
       <ColorField
         key={`${position.target}-${positionLabel}`}
@@ -142,7 +137,6 @@ export function AppearanceTargetCard({
             role="group"
             aria-label={`${label}の基調色見本`}
           >
-            {swatch({ target: id, keyShape: 'white', scale: 'inScale' })}
             <label className="appearance-inline-checkbox">
               <input
                 type="checkbox"
@@ -156,12 +150,17 @@ export function AppearanceTargetCard({
               />
               黒鍵を表示
             </label>
-            {blackKeyEnabled &&
-              swatch({ target: id, keyShape: 'black', scale: 'inScale' })}
             {outsideScaleCheckbox()}
-            {outsideEnabled &&
+            {prefs.baseSource === 'custom' &&
+              swatch({ target: id, keyShape: 'white', scale: 'inScale' })}
+            {prefs.baseSource === 'custom' &&
+              blackKeyEnabled &&
+              swatch({ target: id, keyShape: 'black', scale: 'inScale' })}
+            {prefs.baseSource === 'custom' &&
+              outsideEnabled &&
               swatch({ target: id, keyShape: 'white', scale: 'outsideScale' })}
-            {blackKeyEnabled &&
+            {prefs.baseSource === 'custom' &&
+              blackKeyEnabled &&
               outsideEnabled &&
               swatch({ target: id, keyShape: 'black', scale: 'outsideScale' })}
           </div>
@@ -172,9 +171,11 @@ export function AppearanceTargetCard({
             role="group"
             aria-label={`${label}の基調色見本`}
           >
-            {swatch({ target: 'background', scale: 'inScale' })}
             {outsideScaleCheckbox()}
-            {outsideEnabled &&
+            {prefs.baseSource === 'custom' &&
+              swatch({ target: 'background', scale: 'inScale' })}
+            {prefs.baseSource === 'custom' &&
+              outsideEnabled &&
               swatch({ target: 'background', scale: 'outsideScale' })}
           </div>
         )}
@@ -184,8 +185,8 @@ export function AppearanceTargetCard({
             role="group"
             aria-label={`${label}の基調色見本`}
           >
-            {swatch({ target: id })}
             {outsideScaleCheckbox()}
+            {prefs.baseSource === 'custom' && swatch({ target: id })}
           </div>
         )}
         <div className="appearance-mix-strength">

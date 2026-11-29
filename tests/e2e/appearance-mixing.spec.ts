@@ -182,16 +182,17 @@ test('theme part colors are editable and custom base color stays selected across
 }) => {
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
-  await keyboard
+  await dialog.getByLabel('テーマ', { exact: true }).selectOption('custom');
+  await dialog
     .getByRole('button', {
-      name: '鍵盤の白鍵・スケール内のテーマ固有色 の色を選ぶ',
+      name: '鍵盤のテーマ色 白鍵・スケール内 の色を選ぶ',
     })
     .click();
   const themePicker = dialog.getByRole('dialog', {
-    name: '鍵盤の白鍵・スケール内のテーマ固有色 の色選択',
+    name: '鍵盤のテーマ色 白鍵・スケール内 の色選択',
   });
   const themeLightness = themePicker.getByRole('spinbutton', {
-    name: '鍵盤の白鍵・スケール内のテーマ固有色 の L',
+    name: '鍵盤のテーマ色 白鍵・スケール内 の L',
   });
   await themeLightness.fill('0.72');
   await themeLightness.press('Enter');
@@ -219,6 +220,50 @@ test('theme part colors are editable and custom base color stays selected across
   });
   expect(themed.baseSource).toBe('theme');
   expect(themed.keyboardThemeLightness).toBe(0.72);
+
+  const colorValuesBeforeSourceSwitch = await page.evaluate(() => {
+    const saved = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Readonly<{
+      appearance: Readonly<{
+        keyboard: Readonly<{ customBaseColor: unknown }>;
+        themeOverrides: unknown;
+      }>;
+    }>;
+    return {
+      customBaseColor: saved.appearance.keyboard.customBaseColor,
+      themeOverrides: saved.appearance.themeOverrides,
+    };
+  });
+  await keyboard
+    .getByLabel('鍵盤の基調色', { exact: true })
+    .selectOption('custom');
+  await expect(
+    keyboard.getByRole('button', {
+      name: '鍵盤の白鍵・スケール内のカスタム基調色 の色を選ぶ',
+    }),
+  ).toBeVisible();
+  await keyboard
+    .getByLabel('鍵盤の基調色', { exact: true })
+    .selectOption('theme');
+  await expect(
+    keyboard.locator('.appearance-base-color-list button'),
+  ).toHaveCount(0);
+  const colorValuesAfterSourceSwitch = await page.evaluate(() => {
+    const saved = JSON.parse(
+      localStorage.getItem('tonnetz-roll.settings') ?? '{}',
+    ) as Readonly<{
+      appearance: Readonly<{
+        keyboard: Readonly<{ customBaseColor: unknown }>;
+        themeOverrides: unknown;
+      }>;
+    }>;
+    return {
+      customBaseColor: saved.appearance.keyboard.customBaseColor,
+      themeOverrides: saved.appearance.themeOverrides,
+    };
+  });
+  expect(colorValuesAfterSourceSwitch).toEqual(colorValuesBeforeSourceSwitch);
 
   await keyboard
     .getByLabel('鍵盤の基調色', { exact: true })

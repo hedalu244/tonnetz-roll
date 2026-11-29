@@ -334,6 +334,12 @@ test('black-key display is independent per surface and persists across reloads',
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
   const tonnetz = target(dialog, 'トネッツ');
+  await keyboard
+    .getByLabel('鍵盤の基調色', { exact: true })
+    .selectOption('custom');
+  await tonnetz
+    .getByLabel('トネッツの基調色', { exact: true })
+    .selectOption('custom');
   const keyboardToggle = keyboard.getByLabel('鍵盤の黒鍵を表示');
   const tonnetzToggle = tonnetz.getByLabel('トネッツの黒鍵を表示');
   await expect(keyboardToggle).toBeChecked();
@@ -341,13 +347,13 @@ test('black-key display is independent per surface and persists across reloads',
 
   await keyboardToggle.uncheck();
   await expect(
-    keyboard.getByLabel('鍵盤の黒鍵・スケール内のテーマ固有色 の色を選ぶ'),
+    keyboard.getByLabel('鍵盤の黒鍵・スケール内のカスタム基調色 の色を選ぶ'),
   ).toHaveCount(0);
   await expect(
-    keyboard.getByLabel('鍵盤の黒鍵・スケール外のテーマ固有色 の色を選ぶ'),
+    keyboard.getByLabel('鍵盤の黒鍵・スケール外のカスタム基調色 の色を選ぶ'),
   ).toHaveCount(0);
   await expect(
-    tonnetz.getByLabel('トネッツの黒鍵・スケール内のテーマ固有色 の色を選ぶ'),
+    tonnetz.getByLabel('トネッツの黒鍵・スケール内のカスタム基調色 の色を選ぶ'),
   ).toBeEnabled();
   await keyboard.getByText('鍵盤の詳細設定', { exact: true }).click();
   const keyboardMultiplier = keyboard.getByRole('slider', {
@@ -388,21 +394,24 @@ test('keyboard black outside swatch changes and display fallbacks select matchin
   );
   const dialog = await openAppearance(page);
   const keyboard = target(dialog, '鍵盤');
+  await keyboard
+    .getByLabel('鍵盤の基調色', { exact: true })
+    .selectOption('custom');
   const cBefore = await c.evaluate((element) => getComputedStyle(element).fill);
   const cSharpBefore = await cSharp.evaluate(
     (element) => getComputedStyle(element).fill,
   );
   await keyboard
     .getByRole('button', {
-      name: '鍵盤の黒鍵・スケール外のテーマ固有色 の色を選ぶ',
+      name: '鍵盤の黒鍵・スケール外のカスタム基調色 の色を選ぶ',
     })
     .click();
   const picker = dialog.getByRole('dialog', {
-    name: '鍵盤の黒鍵・スケール外のテーマ固有色 の色選択',
+    name: '鍵盤の黒鍵・スケール外のカスタム基調色 の色選択',
   });
   await fillAndCommit(
     picker.getByRole('spinbutton', {
-      name: '鍵盤の黒鍵・スケール外のテーマ固有色 の L',
+      name: '鍵盤の黒鍵・スケール外のカスタム基調色 の L',
     }),
     '0.22',
   );
